@@ -213,8 +213,8 @@ const en = {
   // layers
   layers: 'Layers',
   layer: 'Layer',
-  alphaPoints: 'Alpha points',
-  alphaAreas: 'Alpha areas',
+  alphaPoints: 'Opacity points',
+  alphaAreas: 'Opacity areas',
   layerName: 'Layer {n} name',
   selectColumn: 'Select column',
   lineWidth: 'Line width',
