@@ -166,9 +166,9 @@ const hsvToHex = (hue: number, saturation: number, value: number): string => {
   return `#${rgb.map((channel) => Math.round((channel + m) * 255).toString(16).padStart(2, '0')).join('')}`
 }
 
-/** Spreads hues evenly across all material keys; the `default` color is kept as it is. */
-export const generateMaterialColorsForDataframe = (df: DataframeConfig): DataframeConfig => {
-  const keys = Object.keys(df.materialColors).filter((key) => key !== 'default')
+/** Spreads hues evenly across the material keys (only `onlyKeys` if given); the `default` color is kept as it is. */
+export const generateMaterialColorsForDataframe = (df: DataframeConfig, onlyKeys?: string[]): DataframeConfig => {
+  const keys = Object.keys(df.materialColors).filter((key) => key !== 'default' && (!onlyKeys || onlyKeys.includes(key)))
   if (keys.length === 0) return df
   const numberOfBrightnessLevels = Math.ceil(keys.length / 10)
 
@@ -204,4 +204,25 @@ export const populateMaterialColorsForDataframe = (df: DataframeConfig, keywords
       ...Object.fromEntries(missing.map((keyword) => [keyword, '#000000'])),
     },
   }
+}
+
+/** Reads hex colors (`#rrggbb` or `rrggbb`, any separators, so JSON arrays and plain lists work) from text; invalid tokens are skipped. */
+export const parseColorProfile = (text: string): string[] =>
+  text.split(/[^0-9a-zA-Z#]+/).filter((token) => /^#?[0-9a-fA-F]{6}$/.test(token)).map((token) => `#${token.replace('#', '').toLowerCase()}`)
+
+/** Material keys a profile is assigned to: `selected` (in list order) if any, else all but `default`. */
+export const profileTargetKeys = (df: DataframeConfig, selected: string[]): string[] => {
+  const keys = Object.keys(df.materialColors).filter((key) => key !== 'default')
+  const picked = keys.filter((key) => selected.includes(key))
+  return picked.length > 0 ? picked : keys
+}
+
+/** Assigns the profile colors to the target entries in order; `cycle` starts over when the colors run out, otherwise the remaining entries keep theirs. */
+export const applyColorProfileToDataframe = (df: DataframeConfig, colors: string[], selected: string[], cycle: boolean): DataframeConfig => {
+  if (colors.length === 0) return df
+  const assigned = new Map<string, string>()
+  profileTargetKeys(df, selected).forEach((key, index) => {
+    if (index < colors.length || cycle) assigned.set(key, colors[index % colors.length])
+  })
+  return { ...df, materialColors: Object.fromEntries(Object.entries(df.materialColors).map(([key, color]) => [key, assigned.get(key) ?? color])) }
 }

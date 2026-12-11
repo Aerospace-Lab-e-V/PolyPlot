@@ -22,7 +22,7 @@ import {
 } from '../../src/utils/appState.ts'
 import { addColoredAreaToFrame, setColoredAreaType } from '../../src/utils/coloredAreas.ts'
 import { resolvePreviewColor } from '../../src/utils/colors.ts'
-import { addAnnotationToFrame, addLayerToFrame, generateMaterialColorsForDataframe, getLocalizedLabel, keepPointOpacityOnLastLayer, moveLayerInFrame, plotAxesChanged, setLocalizedLabel } from '../../src/utils/configEditing.ts'
+import { addAnnotationToFrame, addLayerToFrame, applyColorProfileToDataframe, generateMaterialColorsForDataframe, getLocalizedLabel, keepPointOpacityOnLastLayer, moveLayerInFrame, parseColorProfile, plotAxesChanged, setLocalizedLabel } from '../../src/utils/configEditing.ts'
 import { finalIndex } from '../../src/hooks/useDragReorder.ts'
 import { findExternalFrameOffset, parseImportedConfig, parseJsonField, toExternalConfig } from '../../src/utils/configIo.ts'
 import { getJsonSyntaxMarkers } from '../../src/utils/jsonHighlight.ts'
@@ -468,4 +468,12 @@ test('dragged layers move, and the point opacity stays on whichever layer is las
   assert.deepEqual(moveLayerInFrame(frame, 0, 2).layers.map((layer) => layer.name), ['b', 'c', 'a'])
   // dropped before the item at `to` (to = length: at the end)
   assert.deepEqual([finalIndex(0, 3), finalIndex(2, 0), finalIndex(0, 2)], [2, 0, 1])
+})
+
+test('color profiles: parsed from text, assigned in order to the selection or the first entries', () => {
+  assert.deepEqual(parseColorProfile('["#FF0000", "00ff00", "nope", "#abc"]'), ['#ff0000', '#00ff00'])
+  const df = { materialColors: { default: '#111111', a: '#000000', b: '#000000', c: '#000000' } }
+  assert.deepEqual(applyColorProfileToDataframe(df, ['#ff0000', '#00ff00'], [], false).materialColors, { default: '#111111', a: '#ff0000', b: '#00ff00', c: '#000000' })
+  assert.deepEqual(applyColorProfileToDataframe(df, ['#ff0000', '#00ff00'], [], true).materialColors.c, '#ff0000')
+  assert.deepEqual(applyColorProfileToDataframe(df, ['#ff0000', '#00ff00'], ['c', 'b'], false).materialColors, { default: '#111111', a: '#000000', b: '#ff0000', c: '#00ff00' })
 })

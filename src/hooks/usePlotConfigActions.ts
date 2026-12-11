@@ -173,8 +173,8 @@ const reorderDataframes = (from: number, to: number) => {
   }
 }
 
-const generateMaterialColors = () => {
-  patchActiveDataframe((df) => generateMaterialColorsForDataframe(df))
+const generateMaterialColors = (onlyKeys?: string[]) => {
+  patchActiveDataframe((df) => generateMaterialColorsForDataframe(df, onlyKeys))
   setShowGenerateColorsConfirm(false)
 }
 
