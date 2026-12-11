@@ -397,6 +397,12 @@ export function ScopeTag({ scope, children }: { scope: 'dataset' | 'plot' | 'pro
   return <span className={`inline-flex w-fit items-center rounded px-1.5 font-mono text-[10px] font-medium uppercase leading-5 tracking-wider ring-1 ring-inset ${className}`}>{children}</span>
 }
 
+export const ExportIcon = () => (
+  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+    <path d="M10 3v10M6 9l4 4 4-4M4 16h12" />
+  </svg>
+)
+
 export const LinkIcon = ({ className }: { className?: string }) => (
   <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className={cn('h-3.5 w-3.5 shrink-0', className)} aria-hidden="true">
     <path d="M8.5 11.5a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1 1" />

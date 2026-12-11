@@ -144,6 +144,12 @@ function App() {
   const closePrivacy = useCallback(() => setShowPrivacy(false), [])
   const [showSettings, setShowSettings] = useState(false)
   const [showGenerateColorsConfirm, setShowGenerateColorsConfirm] = useState(false)
+  // materials picked (shift+click) for the pending color generation; empty = all
+  const [generateColorsKeys, setGenerateColorsKeys] = useState<string[]>([])
+  const requestGenerateColors = useCallback((keys: string[]) => {
+    setGenerateColorsKeys(keys)
+    setShowGenerateColorsConfirm(true)
+  }, [])
   const [jsonFullscreen, setJsonFullscreen] = useState(false)
   const [expandedAxisColumns, setExpandedAxisColumns] = useState<Record<number, boolean>>({})
   const [expandedLayerKeywordsByFrame, setExpandedLayerKeywordsByFrame] = useState<Record<string, Record<number, boolean>>>({})
@@ -992,7 +998,7 @@ function App() {
       setPlotActionNonce((current) => current + 1)
     },
   }
-  const sectionProps = { activeDataframe, activeDataframeIndex, activeFrameIndex, addAxis, addPlotLanguage, availableAxisColumns, availableColumns, availableDatasets: availableDatasets ?? [], availableSheets: activeImportedSource?.sheets ?? [], formatWarnings: activeImportedSource?.formatWarnings ?? EMPTY_FORMAT_WARNINGS, dataPreview: attributionUnlocked ? activeImportedSource?.preview : undefined, attributionUnlocked, availableKeywordsByColumn, availableWhitelistKeywords, customMaterialNames, expandedAxisColumns, expandedLayerKeywordsByFrame, handlePlotLanguageKeyDown, handleSpreadsheetSelection, importDatabase, importInProgress, importedDatabaseStatus: displayedImportedDatabaseStatus, includedLayerKeywords, layerNameOptions, materialColors: activeDataframe.materialColors, materialKeywordOptions, patchActiveDataframe, patchFrame, plotLanguageDraft, removeAxis, setCustomMaterialNames, setExpandedAxisColumns, setExpandedLayerKeywordsByFrame, setPlotLanguageDraft, setShowGenerateColorsConfirm, updateAxis, updateLanguages, uploadInputRef,
+  const sectionProps = { activeDataframe, activeDataframeIndex, activeFrameIndex, addAxis, addPlotLanguage, availableAxisColumns, availableColumns, availableDatasets: availableDatasets ?? [], availableSheets: activeImportedSource?.sheets ?? [], formatWarnings: activeImportedSource?.formatWarnings ?? EMPTY_FORMAT_WARNINGS, dataPreview: attributionUnlocked ? activeImportedSource?.preview : undefined, attributionUnlocked, availableKeywordsByColumn, availableWhitelistKeywords, customMaterialNames, expandedAxisColumns, expandedLayerKeywordsByFrame, handlePlotLanguageKeyDown, handleSpreadsheetSelection, importDatabase, importInProgress, importedDatabaseStatus: displayedImportedDatabaseStatus, includedLayerKeywords, layerNameOptions, materialColors: activeDataframe.materialColors, materialKeywordOptions, patchActiveDataframe, patchFrame, plotLanguageDraft, removeAxis, setCustomMaterialNames, setExpandedAxisColumns, setExpandedLayerKeywordsByFrame, setPlotLanguageDraft, requestGenerateColors, updateAxis, updateLanguages, uploadInputRef,
     onActivateFrame: setActiveFrameIndex,
     sourceMissing: activeDataframeMissing.some((entry) => entry.section === 'data'),
     onImportConfig: () => fileInputRef.current?.click(),
@@ -1147,7 +1153,8 @@ function App() {
         }}
         onCloseSettings={() => setShowSettings(false)}
         onCloseGenerateColorsConfirm={() => setShowGenerateColorsConfirm(false)}
-        onGenerateMaterialColors={generateMaterialColors}
+        onGenerateMaterialColors={() => generateMaterialColors(generateColorsKeys.length > 0 ? generateColorsKeys : undefined)}
+        generateColorsCount={generateColorsKeys.length}
         onToggleJsonFullscreen={() => setJsonFullscreen((current) => !current)}
         onCloseJson={() => setShowJson(false)}
         onJsonDraftChange={setJsonDraft}

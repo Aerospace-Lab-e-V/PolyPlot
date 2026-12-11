@@ -3,6 +3,8 @@ import { LINKS } from '../../content/overviewContent'
 import { cn } from '../../lib/utils'
 import { useI18n } from '../../uiTranslations'
 import { BrandLogo } from '../common/BrandLogo'
+import { downloadBlob } from '../../utils/configIo'
+import { ExportIcon } from '../common/AppControls'
 import { Button } from '../ui/button'
 
 type AppPopoutsProps = {
@@ -21,6 +23,7 @@ type AppPopoutsProps = {
   onCloseSettings: () => void
   onCloseGenerateColorsConfirm: () => void
   onGenerateMaterialColors: () => void
+  generateColorsCount: number
   onToggleJsonFullscreen: () => void
   onCloseJson: () => void
   onJsonDraftChange: (value: string) => void
@@ -272,16 +275,18 @@ function SettingsPopout({
 function GenerateColorsPopout({
   onClose,
   onGenerate,
+  count,
 }: {
   onClose: () => void
   onGenerate: () => void
+  count: number
 }) {
   const { t } = useI18n()
   return (
     <PopoutShell>
       <h3 className="mt-0 text-lg">{t('generateColorsTitle')}</h3>
       <p className="text-sm text-zinc-600 dark:text-zinc-300">
-        {t('generateColorsText')}
+        {count > 0 ? t('generateColorsTextSelected', { count }) : t('generateColorsText')}
       </p>
       <DialogActions>
         <Button variant="outline" onClick={onClose}>
@@ -328,6 +333,9 @@ function JsonEditorPopout({
       <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-2 dark:border-zinc-800">
         <h3 className="text-sm font-semibold">{t('jsonEditor')}</h3>
         <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" className="w-8 px-0" title={t('downloadJson')} aria-label={t('downloadJson')} onClick={() => downloadBlob(new Blob([jsonDraft], { type: 'application/json' }), 'config.json')}>
+            <ExportIcon />
+          </Button>
           <Button variant="outline" size="sm" onClick={onToggleJsonFullscreen}>
             {jsonFullscreen ? t('exitFullscreen') : t('fullscreen')}
           </Button>
@@ -425,6 +433,7 @@ export function AppPopouts(props: AppPopoutsProps) {
     onCloseSettings,
     onCloseGenerateColorsConfirm,
     onGenerateMaterialColors,
+    generateColorsCount,
     onToggleJsonFullscreen,
     onCloseJson,
     onJsonDraftChange,
@@ -443,7 +452,7 @@ export function AppPopouts(props: AppPopoutsProps) {
       {showAbout ? <AboutPopout onClose={onCloseAbout} onOpenPrivacy={onOpenPrivacy} /> : null}
       {showSettings ? <SettingsPopout onClose={onCloseSettings} settingsContent={settingsContent} /> : null}
       {showGenerateColorsConfirm ? (
-        <GenerateColorsPopout onClose={onCloseGenerateColorsConfirm} onGenerate={onGenerateMaterialColors} />
+        <GenerateColorsPopout onClose={onCloseGenerateColorsConfirm} onGenerate={onGenerateMaterialColors} count={generateColorsCount} />
       ) : null}
       {showJson ? (
         <JsonEditorPopout

@@ -1,11 +1,14 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { Button } from '../ui/button'
 import type { DataframeConfig } from '../../config/defaultPlotConfig'
 import { CUSTOM_SELECT_VALUE } from '../../config/uiOptions'
 import { useI18n } from '../../uiTranslations'
-import { populateMaterialColorsForDataframe } from '../../utils/configEditing'
+import { applyColorProfileToDataframe, parseColorProfile, populateMaterialColorsForDataframe, profileTargetKeys } from '../../utils/configEditing'
+import { COLOR_PROFILES } from '../../config/colorProfiles'
+import { downloadBlob } from '../../utils/configIo'
+import { useAttributionUnlocked } from '../../utils/attributionKey'
 import { DEFAULT_DATAFRAME } from '../../config/settingsSections'
-import { Field, LanguageFields, Toggle, SettingsGroup } from '../common/AppControls'
+import { ExportIcon, Field, LanguageFields, Toggle, SettingsGroup } from '../common/AppControls'
 import { ColorDot } from '../common/ColorPicker'
 
 type Props = {
@@ -15,10 +18,15 @@ type Props = {
   includedLayerKeywords: string[]
   materialKeywordOptions: string[]
   patchActiveDataframe: (updater: (dataframe: DataframeConfig) => DataframeConfig) => void
-  setShowGenerateColorsConfirm: (value: boolean) => void
+  requestGenerateColors: (keys: string[]) => void
 }
 
 /** Renames a material color entry and keeps the order of the entries. */
+const ImportIcon = () => (
+  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+    <path d="M10 13V3M6 7l4-4 4 4M4 16h12" />
+  </svg>
+)
 const renameMaterial = (df: DataframeConfig, material: string, nextName: string): DataframeConfig => {
   const nextKey = nextName.trim()
   if (!nextKey || nextKey === material || df.materialColors[nextKey] !== undefined) return df
@@ -34,10 +42,29 @@ export function MaterialColorsSection({
   includedLayerKeywords,
   materialKeywordOptions,
   patchActiveDataframe,
-  setShowGenerateColorsConfirm,
+  requestGenerateColors,
 }: Props) {
   const { t } = useI18n()
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false)
+  const attributionUnlocked = useAttributionUnlocked()
+  const profileFileRef = useRef<HTMLInputElement>(null)
+  const [profileError, setProfileError] = useState<string | null>(null)
+  // a profile with fewer colors than targeted entries waits here until the user chose what to do
+  const [overflow, setOverflow] = useState<{ name: string; colors: string[]; entries: number } | null>(null)
+  // shift+click on an entry selects it; a click anywhere else clears the selection
+  const [selected, setSelected] = useState<string[]>([])
+  useEffect(() => {
+    if (selected.length === 0) return
+    const clear = (event: PointerEvent) => {
+      const target = event.target as Element | null
+      if (event.shiftKey && target?.closest('[data-material-chip]')) return
+      // the generate button keeps the selection: it is what gets regenerated
+      if (target?.closest('[data-keep-material-selection]')) return
+      setSelected([])
+    }
+    document.addEventListener('pointerdown', clear)
+    return () => document.removeEventListener('pointerdown', clear)
+  }, [selected.length])
   useEffect(() => {
     if (!confirmDeleteAll) return
     const timer = window.setTimeout(() => setConfirmDeleteAll(false), 3000)
@@ -45,6 +72,29 @@ export function MaterialColorsSection({
   }, [confirmDeleteAll])
   // "default" (points without a material color) is kept
   const deletableCount = Object.keys(activeDataframe.materialColors).filter((material) => material !== 'default').length
+  const applyProfile = (name: string, colors: string[], selectedKeys: string[]) => {
+    setProfileError(null)
+    const entries = profileTargetKeys(activeDataframe, selectedKeys).length
+    if (colors.length === 0 || entries === 0) return
+    if (entries > colors.length) {
+      setOverflow({ name, colors, entries })
+      return
+    }
+    patchActiveDataframe((df) => applyColorProfileToDataframe(df, colors, selectedKeys, false))
+  }
+  const importProfile = async (file: File) => {
+    const colors = parseColorProfile(await file.text())
+    if (colors.length === 0) {
+      setProfileError(t('colorProfileImportEmpty'))
+      return
+    }
+    applyProfile(file.name, colors, selected)
+  }
+  // the entries (the selection, if any) as a profile file that can be imported again
+  const exportProfile = () => {
+    const colors = profileTargetKeys(activeDataframe, selected).map((key) => activeDataframe.materialColors[key])
+    downloadBlob(new Blob([JSON.stringify(colors, null, 2)], { type: 'application/json' }), 'color-profile.json')
+  }
   const setColor = (material: string, color: string) =>
     patchActiveDataframe((df) => ({ ...df, materialColors: { ...df.materialColors, [material]: color } }))
 
@@ -87,11 +137,44 @@ export function MaterialColorsSection({
             >
               + {t('color')}
             </Button>
+            <div data-level="default" className="flex items-center gap-2">
+            <select
+              data-keep-material-selection
+              className="h-8 cursor-pointer rounded-md border border-zinc-300 bg-transparent px-2 text-xs font-medium dark:border-zinc-700 dark:bg-zinc-950"
+              aria-label={t('colorProfile')}
+              title={t('colorProfileHint')}
+              value=""
+              onChange={(event) => {
+                const profile = COLOR_PROFILES.find((entry) => entry.id === event.target.value)
+                if (profile) applyProfile(profile.name, profile.colors, selected)
+              }}
+            >
+              <option value="" disabled>{t('colorProfile')}</option>
+              {COLOR_PROFILES.filter((profile) => !profile.requiresKey || attributionUnlocked).map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
+            </select>
+            <Button type="button" variant="outline" size="sm" className="w-8 px-0" data-keep-material-selection title={t('colorProfileImport')} aria-label={t('colorProfileImport')} onClick={() => profileFileRef.current?.click()}>
+              <ImportIcon />
+            </Button>
+            <Button type="button" variant="outline" size="sm" className="w-8 px-0" data-keep-material-selection title={t('colorProfileExport')} aria-label={t('colorProfileExport')} disabled={deletableCount === 0} onClick={exportProfile}>
+              <ExportIcon />
+            </Button>
+            <input
+              ref={profileFileRef}
+              type="file"
+              accept=".json,.txt,.csv,.gpl,text/*,application/json"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                event.target.value = ''
+                if (file) void importProfile(file)
+              }}
+            />
+            </div>
             <Button type="button" variant="outline" size="sm" title={t('populateColorsHint')} onClick={() => patchActiveDataframe((df) => populateMaterialColorsForDataframe(df, includedLayerKeywords))}>
               {t('populateColors')}
             </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => setShowGenerateColorsConfirm(true)}>
-              {t('generateColors')}
+            <Button type="button" variant="outline" size="sm" data-keep-material-selection onClick={() => requestGenerateColors(selected.filter((key) => activeDataframe.materialColors[key] !== undefined && key !== 'default'))}>
+              {selected.length > 0 ? `${t('generateColors')} (${selected.length})` : t('generateColors')}
             </Button>
             <Button
               type="button"
@@ -114,13 +197,33 @@ export function MaterialColorsSection({
           </>
         )}
       >
+        {overflow ? (
+          <div data-keep-material-selection className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-brand-400 bg-brand-50 px-3 py-2 text-sm dark:bg-brand-950/40">
+            <span>{t('colorProfileOverflow', { name: overflow.name, colors: overflow.colors.length, entries: overflow.entries })}</span>
+            <Button type="button" size="sm" onClick={() => { patchActiveDataframe((df) => applyColorProfileToDataframe(df, overflow.colors, selected, true)); setOverflow(null) }}>{t('colorProfileCycle')}</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => { patchActiveDataframe((df) => applyColorProfileToDataframe(df, overflow.colors, selected, false)); setOverflow(null) }}>{t('colorProfileFirstOnly', { colors: overflow.colors.length })}</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => setOverflow(null)}>{t('cancel')}</Button>
+          </div>
+        ) : null}
+        {profileError ? <p role="alert" className="mb-2 text-xs text-red-600 dark:text-red-400">{profileError}</p> : null}
         <Field label={t('materialColors')} jsonPath="material_colors" level="check">
           <div className="flex flex-wrap gap-2">
             {Object.entries(activeDataframe.materialColors).map(([material, color]) => {
               const isDefault = material === 'default'
               const customDraft = customMaterialNames[material]
               return (
-                <div key={material} className="group flex h-9 min-w-0 items-center gap-1.5 rounded-full border border-zinc-200 bg-white pl-1.5 pr-1 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-zinc-700">
+                <div
+                  key={material}
+                  data-material-chip
+                  onClickCapture={(event) => {
+                    if (!event.shiftKey || isDefault) return
+                    // shift+click toggles the selection instead of acting on the control that was hit
+                    event.preventDefault()
+                    event.stopPropagation()
+                    setSelected((current) => (current.includes(material) ? current.filter((key) => key !== material) : [...current, material]))
+                  }}
+                  className={`group flex h-9 min-w-0 items-center gap-1.5 rounded-full border bg-white pl-1.5 pr-1 dark:bg-zinc-950 ${selected.includes(material) ? 'border-brand-400 ring-2 ring-brand-400/60' : 'border-zinc-200 hover:border-zinc-300 dark:border-zinc-800 dark:hover:border-zinc-700'}`}
+                >
                   <ColorDot value={color} onChange={(next) => setColor(material, next)} label={`${t('color')} · ${material}`} size="sm" presets={Object.values(activeDataframe.materialColors)} />
                   {isDefault ? (
                     <span className="truncate px-1 text-sm font-medium">{material}</span>
@@ -170,7 +273,7 @@ export function MaterialColorsSection({
                   {!isDefault ? (
                     <button
                       type="button"
-                      className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-zinc-400 opacity-0 hover:bg-red-500 hover:text-white focus-visible:opacity-100 group-hover:opacity-100"
+                      className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-zinc-600 dark:text-zinc-400 hover:bg-red-500 hover:text-white"
                       onClick={() => patchActiveDataframe((df) => ({ ...df, materialColors: Object.fromEntries(Object.entries(df.materialColors).filter(([key]) => key !== material)) }))}
                       aria-label={t('removeNamed', { name: material })}
                       title={t('removeNamed', { name: material })}
